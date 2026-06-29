@@ -1,94 +1,98 @@
-'use client';
+'use client'; //This component use React hooks(useState, useEffect, useRef) and event Handlers(onClick,onChange,onKeyDown).Those only run in the browser. The use client tells Next.js ship this code to the browser , and give it a JS runtime.
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react'; //Hiring workers for our cafe. React offers the workers.
 
-export default function Chat() {
-  const [messages, setMessages] = useState([]);
-  const [input, setInput] = useState('');
-  const [loading, setLoading] = useState(false);
-  const scrollRef = useRef(null);
+//useState - Worker for remembering things
+//useEffect - Worker for doing something after changes happen
+//useRef - Worker for remembering actual physical objects.
+
+export default function Chat() { //create a component -> Chat
+  const [messages, setMessages] = useState([]); //Put an empty message notebook on the table(message=[] contains nothing)
+  const [input, setInput] = useState(''); //User typing box , initially empty. if user types "Hello", then input="Hello".
+  const [loading, setLoading] = useState(false);//traffic signal - false => Not busy, when sending - True => means busy.This prevents spamming.
+  const scrollRef = useRef(null);//adding a sticky note to the message container. "This box is important."
 
   // Auto-scroll to bottom on new content
-  useEffect(() => {
-    scrollRef.current?.scrollTo({
-      top: scrollRef.current.scrollHeight,
-      behavior: 'smooth',
+  useEffect(() => {  //run this after rendering
+    scrollRef.current?.scrollTo({ //scrollRef.current becomes <div> the actual message container.Find message container and scroll it, ?. => means If it exists , continue, Otherwise stop quietly.W/O it "null.scrollTo()" => would crash
+      top: scrollRef.current.scrollHeight,//Move to total content height, means Conatiner = height = 400px, Messages = height=1200px, Scroll to 1200px, Bottom reached.
+      behavior: 'smooth', //instead of JUMP!, it moves "slowly".
     });
-  }, [messages, loading]);
+  }, [messages, loading]);//Dependency => run whenever messages change, loading changes.
 
-  async function send() {
-    const text = input.trim();
-    if (!text || loading) return;
+  async function send() { //User presses Send, Waiter begins working.
+    const text = input.trim();//eg:"    hello      " -> removes useless spaves becomes "hello"
+    if (!text || loading) return;//if no msgs or already busy, loading=True -> Stop immediately.
 
-    const next = [...messages, { role: 'user', content: text }];
-    setMessages(next);
-    setInput('');
-    setLoading(true);
+    const next = [...messages, { role: 'user', content: text }];//suppose old = {role:'user',content:'Hi'} and add new = {role:'user',content:'Hi'},{:'user',content:'How are you'}, ...messages means Take all old items.
+    setMessages(next);//Update state
+    setInput('');//Clear typing box
+    setLoading(true);//Busy Mode ON.
 
     // Append an empty assistant message we will stream into.
-    setMessages((m) => [...m, { role: 'assistant', content: '' }]);
+    setMessages((m) => [...m, { role: 'assistant', content: '' }]);//Create an empty AI bubble -> Initially AI: (Nothing inside yet) , Lter streaming fils it.
 
     try {
-      const res = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: next }),
+      const res = await fetch('/api/chat', { //Waiter leaves cafe and goes to kirchen.
+        method: 'POST',//I'm sending data, GET - give data, POST - Take this data.
+        headers: { 'Content-Type': 'application/json' },//Attach a label, Inside box = JSON.
+        body: JSON.stringify({ messages: next }),//turns {messages:[...]} into string data - because network transports text.
       });
 
-      if (!res.ok || !res.body) {
+      if (!res.ok || !res.body) { //Checks Did server fail? Possible 404,500.
         const errJson = await res.json().catch(() => ({}));
-        throw new Error(errJson.error || `Request failed: ${res.status}`);
+        throw new Error(errJson.error || `Request failed: ${res.status}`);//if bad throw a new error meaning something exploded, jump to catch.
       }
+//Streaming
+      const reader = res.body.getReader();//Imagine water pipe. Instead of receiing whole water, "Hello I am AI" - you receive Hel , lo, I , am , AI(piece- by - piece)
+      const decoder = new TextDecoder();//Decoder translates "Hello" = 101010100101(computer receives binary).
+      let acc = '';//Accumulator(Basket collecting words) , Initially = ""
 
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let acc = '';
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        acc += decoder.decode(value, { stream: true });
-        setMessages((m) => {
-          const copy = [...m];
+      while (true) { //Infinite reading loop, means Keep reading forever.
+        const { done, value } = await reader.read();//wor-by-word until we get a full word(done=True),eg.First,value="Hel",done="false", Second: value="lo",done-false,Third:done=True.
+        if (done) break; //if done=true - break.(exit the loop)
+        acc += decoder.decode(value, { stream: true });//collect chunks - step-by-step "Hel","Hello","Hello AI"...
+        setMessages((m) => { //Update UI, copy current messages
+          const copy = [...m];//Replace last assistant bubble.
           copy[copy.length - 1] = { role: 'assistant', content: acc };
-          return copy;
+          return copy;//Screen updates , AI:H, AI:He, AI:Hel, AI:Hello (Lke ChatGPT typing).
         });
       }
-    } catch (err) {
+    } catch (err) { //If anything fails -> Network issue, api dead, server error
       setMessages((m) => {
         const copy = [...m];
         copy[copy.length - 1] = {
           role: 'assistant',
-          content: `Error: ${err.message}`,
+          content: `Error: ${err.message}`,//inside assistant bubble.
         };
         return copy;
       });
-    } finally {
+    } finally { //ALways runs - Busy Mode -ON, OFF.
       setLoading(false);
     }
   }
 
-  function handleKey(e) {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
+  function handleKey(e) { //Listens for keyboard.
+    if (e.key === 'Enter' && !e.shiftKey) {//Pressed enter , but NOT Shift+Enter
+      e.preventDefault(); //stops browser default behaviour.
       send();
     }
   }
 
   return (
-    <div style={styles.wrap}>
-      <div ref={scrollRef} style={styles.messages}>
-        {messages.length === 0 && (
+    <div style={styles.wrap}> //Big Box
+      <div ref={scrollRef} style={styles.messages}> //Messages container, Attach reference("Put sticky note on this box")
+        {messages.length === 0 && ( //empty state : If no message show "Ask anything".
           <p style={styles.empty}>
             Ask anything. e.g. &quot;Explain React Server Components in 2 lines.&quot;
           </p>
         )}
-        {messages.map((m, i) => (
+        {messages.map((m, i) => ( //message display, -> Take every message and create chat bubbles.
           <div
-            key={i}
+            key={i}//Eg. {role:'user',content:'Hi'},{role:'assistant',content:'Hello'} => Output: User: Hi, AI: Hello.
             style={{
               ...styles.bubbleRow,
-              justifyContent: m.role === 'user' ? 'flex-end' : 'flex-start',
+              justifyContent: m.role === 'user' ? 'flex-end' : 'flex-start', //Bubble positioning - User(right), AI(left) Like Whatsapp.
             }}
           >
             <div
@@ -106,15 +110,15 @@ export default function Chat() {
 
       <div style={styles.inputRow}>
         <input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
+          value={input}//textbox value always equals state.
+          onChange={(e) => setInput(e.target.value)}//every key types updates memory. eg.User types: H -> input="H",User types: He-> input="He"
           onKeyDown={handleKey}
           placeholder="Type your message..."
           style={styles.input}
           disabled={loading}
         />
         <button
-          onClick={send}
+          onClick={send} //Send Button, Press button-> run send()
           disabled={loading || !input.trim()}
           style={{
             ...styles.button,
@@ -128,7 +132,7 @@ export default function Chat() {
   );
 }
 
-const styles = {
+const styles = { //Just a box containing CSS. 
   wrap: {
     maxWidth: 720,
     margin: '24px auto',
